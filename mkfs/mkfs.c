@@ -251,6 +251,24 @@ balloc(int used)
 
 #define min(a, b) ((a) < (b) ? (a) : (b))
 
+// Resolve an indirect entry and allocate missing blocks in the image.
+// *block is stored in disk byte order.
+static uint
+indirectaddr(uint *block, uint index)
+{
+  uint entries[NINDIRECT];
+  if(*block == 0)
+    *block = xint(freeblock++);
+  uint blockno = xint(*block);
+
+  rsect(blockno, entries);
+  if(entries[index] == 0){
+    entries[index] = xint(freeblock++);
+    wsect(blockno, entries);
+  }
+  return xint(entries[index]);
+}
+
 void
 iappend(uint inum, void *xp, int n)
 {
@@ -258,7 +276,6 @@ iappend(uint inum, void *xp, int n)
   uint fbn, off, n1;
   struct dinode din;
   char buf[BSIZE];
-  uint indirect[NINDIRECT];
   uint x;
 
   rinode(inum, &din);
@@ -272,16 +289,12 @@ iappend(uint inum, void *xp, int n)
         din.addrs[fbn] = xint(freeblock++);
       }
       x = xint(din.addrs[fbn]);
+    } else if(fbn < NDIRECT + NINDIRECT){
+      x = indirectaddr(&din.addrs[NDIRECT], fbn - NDIRECT);
     } else {
-      if(xint(din.addrs[NDIRECT]) == 0){
-        din.addrs[NDIRECT] = xint(freeblock++);
-      }
-      rsect(xint(din.addrs[NDIRECT]), (char*)indirect);
-      if(indirect[fbn - NDIRECT] == 0){
-        indirect[fbn - NDIRECT] = xint(freeblock++);
-        wsect(xint(din.addrs[NDIRECT]), (char*)indirect);
-      }
-      x = xint(indirect[fbn-NDIRECT]);
+      uint bn = fbn - NDIRECT - NINDIRECT;
+      uint block = xint(indirectaddr(&din.addrs[NDIRECT+1], bn / NINDIRECT));
+      x = indirectaddr(&block, bn % NINDIRECT);
     }
     n1 = min(n, (fbn + 1) * BSIZE - off);
     rsect(x, buf);

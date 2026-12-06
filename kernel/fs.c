@@ -394,53 +394,62 @@ ireclaim(int dev)
 
 // Inode content
 //
-// The content (data) associated with each inode is stored
-// in blocks on the disk. The first NDIRECT block numbers
-// are listed in ip->addrs[].  The next NINDIRECT blocks are
-// listed in block ip->addrs[NDIRECT].
+// Resolve an entry in an indirect block, allocating the block and entry
+// as needed. The caller holds the inode lock.
+static uint
+indirectaddr(uint dev, uint *block, uint index)
+{
+  if(*block == 0 && (*block = balloc(dev)) == 0)
+    return 0;
+
+  struct buf *bp = bread(dev, *block);
+  uint *entries = (uint*)bp->data;
+  uint addr = entries[index];
+  if(addr == 0 && (addr = balloc(dev)) != 0){
+    entries[index] = addr;
+    log_write(bp);
+  }
+  brelse(bp);
+  return addr;
+}
 
 // Return the disk block address of the nth block in inode ip.
-// If there is no such block, bmap allocates one.
-// returns 0 if out of disk space.
+// Allocate missing blocks on demand. Return 0 if out of disk space.
 static uint
 bmap(struct inode *ip, uint bn)
 {
-  uint addr, *a;
-  struct buf *bp;
-
   if(bn < NDIRECT){
-    if((addr = ip->addrs[bn]) == 0){
-      addr = balloc(ip->dev);
-      if(addr == 0)
-        return 0;
-      ip->addrs[bn] = addr;
-    }
-    return addr;
+    if(ip->addrs[bn] == 0)
+      ip->addrs[bn] = balloc(ip->dev);
+    return ip->addrs[bn];
   }
   bn -= NDIRECT;
 
-  if(bn < NINDIRECT){
-    // Load indirect block, allocating if necessary.
-    if((addr = ip->addrs[NDIRECT]) == 0){
-      addr = balloc(ip->dev);
-      if(addr == 0)
-        return 0;
-      ip->addrs[NDIRECT] = addr;
-    }
-    bp = bread(ip->dev, addr);
-    a = (uint*)bp->data;
-    if((addr = a[bn]) == 0){
-      addr = balloc(ip->dev);
-      if(addr){
-        a[bn] = addr;
-        log_write(bp);
-      }
-    }
-    brelse(bp);
-    return addr;
-  }
+  if(bn < NINDIRECT)
+    return indirectaddr(ip->dev, &ip->addrs[NDIRECT], bn);
+  bn -= NINDIRECT;
 
+  if(bn < NDOUBLEINDIRECT){
+    uint indirect = indirectaddr(ip->dev, &ip->addrs[NDIRECT+1], bn / NINDIRECT);
+    if(indirect == 0)
+      return 0;
+    return indirectaddr(ip->dev, &indirect, bn % NINDIRECT);
+  }
   panic("bmap: out of range");
+}
+
+// Free all data blocks referenced by a singly indirect block.
+static void
+itruncindirect(uint dev, uint block)
+{
+  struct buf *bp = bread(dev, block);
+  uint *entries = (uint*)bp->data;
+  for(int i = 0; i < NINDIRECT; i++){
+    if(entries[i])
+      bfree(dev, entries[i]);
+  }
+  brelse(bp);
+  bfree(dev, block);
 }
 
 // Truncate inode (discard contents).
@@ -448,11 +457,7 @@ bmap(struct inode *ip, uint bn)
 void
 itrunc(struct inode *ip)
 {
-  int i, j;
-  struct buf *bp;
-  uint *a;
-
-  for(i = 0; i < NDIRECT; i++){
+  for(int i = 0; i < NDIRECT; i++){
     if(ip->addrs[i]){
       bfree(ip->dev, ip->addrs[i]);
       ip->addrs[i] = 0;
@@ -460,15 +465,20 @@ itrunc(struct inode *ip)
   }
 
   if(ip->addrs[NDIRECT]){
-    bp = bread(ip->dev, ip->addrs[NDIRECT]);
-    a = (uint*)bp->data;
-    for(j = 0; j < NINDIRECT; j++){
-      if(a[j])
-        bfree(ip->dev, a[j]);
+    itruncindirect(ip->dev, ip->addrs[NDIRECT]);
+    ip->addrs[NDIRECT] = 0;
+  }
+
+  if(ip->addrs[NDIRECT+1]){
+    struct buf *bp = bread(ip->dev, ip->addrs[NDIRECT+1]);
+    uint *entries = (uint*)bp->data;
+    for(int i = 0; i < NINDIRECT; i++){
+      if(entries[i])
+        itruncindirect(ip->dev, entries[i]);
     }
     brelse(bp);
-    bfree(ip->dev, ip->addrs[NDIRECT]);
-    ip->addrs[NDIRECT] = 0;
+    bfree(ip->dev, ip->addrs[NDIRECT+1]);
+    ip->addrs[NDIRECT+1] = 0;
   }
 
   ip->size = 0;
