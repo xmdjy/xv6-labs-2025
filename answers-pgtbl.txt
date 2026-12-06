@@ -17,3 +17,12 @@ VA                                      Flags     Contents
 
 Even adjacent virtual pages can back onto nonconsecutive physical pages.
 The A and D flags reflect accesses when the page table was observed.
+
+Speed up system calls
+
+The read-only USYSCALL page holds a PID initialized when the process is
+allocated. exec keeps the page and fork allocates a distinct one for the
+child. uptime() could similarly read a kernel-maintained timer count from
+one read-only page shared by all processes. On each timer update the
+kernel would publish the new count in an aligned word that user code
+reads atomically.
