@@ -1,0 +1,19 @@
+Inspect a user-process page table
+
+In the original pgtbltest run, PTE2PA yields the physical page base and
+the low ten PTE bits are the flags. V is valid, R readable, W writable,
+X executable, U accessible in user mode, A accessed, and D dirty.
+
+VA                                      Flags     Contents
+0x0000000000, 0x0000001000               0x5b      V R X U A, program text and read-only data.
+0x0000002000                            0x17      V R W U, program data and BSS, untouched at this point.
+0x0000003000                            0x07      V R W, the inaccessible user stack guard page.
+0x0000004000                            0xd7      V R W U A D, the active user stack.
+0x0000005000 through 0x0000009000        0x00      Each is unmapped just past the stack.
+0x3fffff6000 through 0x3fffffc000        0x00      Each is unmapped near the address-space ceiling.
+0x3fffffd000                            0x00      The USYSCALL slot, initially unmapped.
+0x3fffffe000                            0xc7      V R W A D, the supervisor-only trapframe.
+0x3ffffff000                            0x4b      V R X A, the supervisor-only trampoline code.
+
+Even adjacent virtual pages can back onto nonconsecutive physical pages.
+The A and D flags reflect accesses when the page table was observed.
