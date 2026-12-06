@@ -64,14 +64,39 @@ children(int fd, const char *parent, struct path **pending)
   return failed;
 }
 
+static int
+run(char **command, int count, char *path)
+{
+  char *args[MAXARG];
+  int pid, status;
+
+  for(int i = 0; i < count; i++)
+    args[i] = command[i];
+  args[count] = path;
+  args[count + 1] = 0;
+
+  pid = fork();
+  if(pid < 0){
+    fprintf(2, "find: cannot fork for %s\n", path);
+    return 1;
+  }
+  if(pid == 0){
+    exec(args[0], args);
+    fprintf(2, "find: cannot exec %s\n", args[0]);
+    exit(1);
+  }
+  return wait(&status) != pid || status != 0;
+}
+
 int
 main(int argc, char *argv[])
 {
   struct path *pending;
-  int failed = 0;
+  int failed = 0, count = argc - 4;
 
-  if(argc != 3){
-    fprintf(2, "Usage: find path name\n");
+  if(argc != 3 &&
+     (argc < 5 || strcmp(argv[3], "-exec") != 0 || count > MAXARG - 2)){
+    fprintf(2, "Usage: find path name [-exec command [arg ...]]\n");
     exit(1);
   }
   if(strlen(argv[1]) >= MAXPATH){
@@ -98,8 +123,15 @@ main(int argc, char *argv[])
         if(*p == '/')
           base = p + 1;
       }
-      if(strcmp(base, argv[2]) == 0)
-        printf("%s\n", entry->name);
+      if(strcmp(base, argv[2]) == 0){
+        if(count > 0){
+          close(fd);
+          fd = -1;
+          failed |= run(argv + 4, count, entry->name);
+        } else {
+          printf("%s\n", entry->name);
+        }
+      }
     }
     if(fd >= 0)
       close(fd);
