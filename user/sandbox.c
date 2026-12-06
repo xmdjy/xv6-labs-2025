@@ -28,9 +28,11 @@ main(int argc, char *argv[])
   }
 
   n += 1; // skip path
+  if(argc - n >= MAXARG)
+    usage(argv[0]);
     
   // strip off the first n arguments to sandbox
-  for(i = n; i < argc && i < MAXARG; i++){
+  for(i = n; i < argc; i++){
     nargv[i-n] = argv[i];
   }
   nargv[argc-n] = 0;

@@ -167,6 +167,8 @@ freeproc(struct proc *p)
   p->name[0] = 0;
   p->chan = 0;
   p->killed = 0;
+  p->syscall_mask = 0;
+  p->syscall_path[0] = 0;
   p->xstate = 0;
   p->state = UNUSED;
 }
@@ -278,6 +280,8 @@ kfork(void)
 
   // Cause fork to return 0 in the child.
   np->trapframe->a0 = 0;
+  np->syscall_mask = p->syscall_mask;
+  safestrcpy(np->syscall_path, p->syscall_path, sizeof(np->syscall_path));
 
   // increment reference counts on open file descriptors.
   for(i = 0; i < NOFILE; i++)
