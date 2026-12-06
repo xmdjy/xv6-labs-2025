@@ -133,12 +133,30 @@ printf(char *fmt, ...)
   return 0;
 }
 
+void __attribute__((noinline))
+backtrace(void)
+{
+  uint64 fp = r_fp();
+  uint64 base = PGROUNDDOWN(r_sp());
+
+  printf("backtrace:\n");
+  // Frame pointers grow toward the top of this kernel stack page.
+  while(fp >= base + 16 && fp <= base + PGSIZE && (fp & 15) == 0){
+    printf("%p\n", (void *)*(uint64 *)(fp - 8));
+    uint64 caller = *(uint64 *)(fp - 16);
+    if(caller <= fp)
+      break;
+    fp = caller;
+  }
+}
+
 void
 panic(char *s)
 {
   panicking = 1;
   printf("panic: ");
   printf("%s\n", s);
+  backtrace();
   panicked = 1; // freeze uart output from other CPUs
   for(;;)
     ;

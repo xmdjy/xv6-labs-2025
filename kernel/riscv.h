@@ -305,6 +305,14 @@ intr_get()
 }
 
 static inline uint64
+r_fp(void)
+{
+  uint64 fp;
+  asm volatile("mv %0, s0" : "=r" (fp));
+  return fp;
+}
+
+static inline uint64
 r_sp()
 {
   uint64 x;

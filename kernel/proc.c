@@ -167,6 +167,10 @@ freeproc(struct proc *p)
   p->name[0] = 0;
   p->chan = 0;
   p->killed = 0;
+  p->alarm_interval = 0;
+  p->alarm_ticks = 0;
+  p->alarm_handler = 0;
+  p->alarm_active = 0;
   p->xstate = 0;
   p->state = UNUSED;
 }
@@ -275,6 +279,11 @@ kfork(void)
 
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
+  // A child created inside the handler must be able to return from it.
+  if(p->alarm_active){
+    np->alarm_frame = p->alarm_frame;
+    np->alarm_active = 1;
+  }
 
   // Cause fork to return 0 in the child.
   np->trapframe->a0 = 0;

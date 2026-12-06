@@ -71,6 +71,7 @@ sys_pause(void)
   argint(0, &n);
   if(n < 0)
     n = 0;
+  backtrace();
   acquire(&tickslock);
   ticks0 = ticks;
   while(ticks - ticks0 < n){
@@ -82,6 +83,38 @@ sys_pause(void)
   }
   release(&tickslock);
   return 0;
+}
+
+uint64
+sys_sigalarm(void)
+{
+  struct proc *p = myproc();
+  int ticks;
+  uint64 handler;
+
+  argint(0, &ticks);
+  argaddr(1, &handler);
+  if(ticks < 0 || (ticks > 0 && handler >= MAXVA))
+    return -1;
+
+  p->alarm_interval = ticks;
+  p->alarm_handler = handler;
+  p->alarm_ticks = 0;
+  return 0;
+}
+
+uint64
+sys_sigreturn(void)
+{
+  struct proc *p = myproc();
+
+  if(!p->alarm_active)
+    return -1;
+
+  *p->trapframe = p->alarm_frame;
+  p->alarm_active = 0;
+  // The syscall dispatcher writes this value back into a0.
+  return p->trapframe->a0;
 }
 
 uint64
