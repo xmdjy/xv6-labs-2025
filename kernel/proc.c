@@ -269,11 +269,15 @@ growproc(int n)
 
   sz = p->sz;
   if(n > 0){
-    if((sz = uvmalloc(p->pagetable, sz, sz + n, PTE_W)) == 0) {
+    if((sz = uvmalloc(p->pagetable, sz, sz + n, PTE_W, n >= SUPERPGSIZE)) == 0) {
       return -1;
     }
   } else if(n < 0){
-    sz = uvmdealloc(p->pagetable, sz, sz + n);
+    uint64 newsz = sz + n;
+    if(newsz < sz && uvmdealloc(p->pagetable, sz, newsz) != newsz)
+      return -1;
+    if(newsz < sz)
+      sz = newsz;
   }
   p->sz = sz;
   return 0;

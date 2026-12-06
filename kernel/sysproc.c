@@ -49,6 +49,10 @@ sys_sbrk(void)
   argint(0, &n);
   argint(1, &t);
   addr = myproc()->sz;
+#ifdef LAB_PGTBL
+  if(n > 0 && addr + n > USYSCALL)
+    return -1;
+#endif
 
   if(t == SBRK_EAGER || n < 0) {
     if(growproc(n) < 0) {
@@ -98,6 +102,8 @@ sys_pgpte(void)
 
   p = myproc();
   argaddr(0, &va);
+  if(va >= MAXVA)
+    return 0;
   pte_t *pte = pgpte(p->pagetable, va);
   if(pte != 0) {
       return (uint64) *pte;
