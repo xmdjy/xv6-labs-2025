@@ -58,6 +58,8 @@ void            ireclaim(int);
 // kalloc.c
 void*           kalloc(void);
 void            kfree(void *);
+void            kref(void *);
+uint            krefcount(void *);
 void            kinit(void);
 
 // log.c
