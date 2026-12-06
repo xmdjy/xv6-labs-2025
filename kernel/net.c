@@ -134,9 +134,10 @@ sys_send(void)
   argaddr(3, &bufaddr);
   argint(4, &len);
 
-  int total = len + sizeof(struct eth) + sizeof(struct ip) + sizeof(struct udp);
-  if(total > PGSIZE)
+  int headers = sizeof(struct eth) + sizeof(struct ip) + sizeof(struct udp);
+  if(len < 0 || len > PGSIZE - headers)
     return -1;
+  int total = headers + len;
 
   char *buf = kalloc();
   if(buf == 0){
@@ -174,8 +175,10 @@ sys_send(void)
     return -1;
   }
 
-  e1000_transmit(buf, total);
-
+  if(e1000_transmit(buf, total) < 0){
+    kfree(buf);
+    return -1;
+  }
   return 0;
 }
 
@@ -188,10 +191,7 @@ ip_rx(char *buf, int len)
     printf("ip_rx: received an IP packet\n");
   seen_ip = 1;
 
-  //
-  // Your code here.
-  //
-  
+  kfree(buf);
 }
 
 //
@@ -237,7 +237,8 @@ arp_rx(char *inbuf)
   memmove(arp->tha, ineth->shost, ETHADDR_LEN);
   arp->tip = inarp->sip;
 
-  e1000_transmit(buf, sizeof(*eth) + sizeof(*arp));
+  if(e1000_transmit(buf, sizeof(*eth) + sizeof(*arp)) < 0)
+    kfree(buf);
 
   kfree(inbuf);
 }

@@ -16,7 +16,8 @@ static struct rx_desc rx_ring[RX_RING_SIZE] __attribute__((aligned(16)));
 // remember where the e1000's registers live.
 static volatile uint32 *regs;
 
-struct spinlock e1000_lock;
+static struct spinlock tx_lock;
+static struct spinlock rx_lock;
 
 // called by pci_init().
 // xregs is the memory address at which the
@@ -28,7 +29,8 @@ e1000_init(uint32 *xregs)
 {
   int i;
 
-  initlock(&e1000_lock, "e1000");
+  initlock(&tx_lock, "e1000_tx");
+  initlock(&rx_lock, "e1000_rx");
 
   regs = xregs;
 
@@ -93,41 +95,67 @@ e1000_init(uint32 *xregs)
 int
 e1000_transmit(char *buf, int len)
 {
-  //
-  // Your code here.
-  //
-  // buf contains an ethernet frame; program it into
-  // the TX descriptor ring so that the e1000 sends it. Stash
-  // a pointer so that it can be freed after send completes.
-  //
-  // return 0 on success.
-  // return -1 on failure (e.g., there is no descriptor available)
-  // so that the caller knows to free buf.
-  //
+  acquire(&tx_lock);
+  uint next = regs[E1000_TDT];
+  struct tx_desc *desc = &tx_ring[next];
 
-  
+  if(!(desc->status & E1000_TXD_STAT_DD) ||
+     (next + 1) % TX_RING_SIZE == regs[E1000_TDH]){
+    release(&tx_lock);
+    return -1;
+  }
+
+  // The device is done reading the previous buffer for this slot.
+  if(desc->addr)
+    kfree((void *)desc->addr);
+  desc->addr = (uint64)buf;
+  desc->length = len;
+  desc->cmd = E1000_TXD_CMD_EOP | E1000_TXD_CMD_RS;
+  desc->status = 0;
+
+  // Publish the descriptor before handing it to the device.
+  __sync_synchronize();
+  regs[E1000_TDT] = (next + 1) % TX_RING_SIZE;
+  release(&tx_lock);
   return 0;
 }
 
 static void
 e1000_recv(void)
 {
-  //
-  // Your code here.
-  //
-  // Check for packets that have arrived from the e1000
-  // Create and deliver a buf for each packet (using net_rx()).
-  //
+  // Keep delivery in ring order. net_rx() may send an ARP reply and
+  // take tx_lock, so receive and transmit use separate locks.
+  acquire(&rx_lock);
+  for(;;){
+    uint next = (regs[E1000_RDT] + 1) % RX_RING_SIZE;
+    struct rx_desc *desc = &rx_ring[next];
+    if(!(desc->status & E1000_RXD_STAT_DD))
+      break;
 
+    // The device published DD after writing the frame into the buffer.
+    __sync_synchronize();
+    int len = desc->length;
+    char *buf = (char *)desc->addr;
+    char *replacement = 0;
+    if((desc->status & E1000_RXD_STAT_EOP) && !desc->errors)
+      replacement = kalloc();
+
+    // Drop the frame and reuse its buffer if no replacement is available.
+    if(replacement)
+      desc->addr = (uint64)replacement;
+    desc->status = 0;
+    __sync_synchronize();
+    regs[E1000_RDT] = next;
+    if(replacement)
+      net_rx(buf, len);
+  }
+  release(&rx_lock);
 }
 
 void
 e1000_intr(void)
 {
-  // tell the e1000 we've seen this interrupt;
-  // without this the e1000 won't raise any
-  // further interrupts.
-  regs[E1000_ICR] = 0xffffffff;
-
+  // Reading the cause register acknowledges the pending interrupt.
+  (void)regs[E1000_ICR];
   e1000_recv();
 }
