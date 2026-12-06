@@ -241,6 +241,10 @@ growproc(int n)
 
   sz = p->sz;
   if(n > 0){
+#ifdef LAB_MMAP
+    if(sz + n > mmaplimit(p))
+      return -1;
+#endif
     if((sz = uvmalloc(p->pagetable, sz, sz + n, PTE_W)) == 0) {
       return -1;
     }
@@ -272,6 +276,13 @@ kfork(void)
     return -1;
   }
   np->sz = p->sz;
+#ifdef LAB_MMAP
+  if(mmapfork(p, np) < 0){
+    freeproc(np);
+    release(&np->lock);
+    return -1;
+  }
+#endif
 
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
@@ -327,6 +338,10 @@ kexit(int status)
 
   if(p == initproc)
     panic("init exiting");
+
+#ifdef LAB_MMAP
+  mmapclose(p);
+#endif
 
   // Close all open files.
   for(int fd = 0; fd < NOFILE; fd++){

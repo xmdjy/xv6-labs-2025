@@ -51,6 +51,10 @@ OBJS += \
 endif
 
 
+ifeq ($(LAB),mmap)
+OBJS += $K/mmap.o
+endif
+
 ifeq ($(LAB),net)
 OBJS += \
 	$K/e1000.o \

@@ -81,6 +81,19 @@ struct trapframe {
 
 enum procstate { UNUSED, USED, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
 
+#ifdef LAB_MMAP
+#define NVMA 16
+
+struct vma {
+  uint64 start;           // Page-aligned user address
+  uint64 len;             // Requested length in bytes
+  uint64 offset;          // File offset of the first byte
+  int prot;
+  int flags;
+  struct file *file;      // Holds a reference when the VMA is in use
+};
+#endif
+
 // Per-process state
 struct proc {
   struct spinlock lock;
@@ -102,6 +115,9 @@ struct proc {
   struct trapframe *trapframe; // data page for trampoline.S
   struct context context;      // swtch() here to run process
   struct file *ofile[NOFILE];  // Open files
+#ifdef LAB_MMAP
+  struct vma vmas[NVMA];
+#endif
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
 };

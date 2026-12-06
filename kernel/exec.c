@@ -128,6 +128,9 @@ kexec(char *path, char **argv)
   safestrcpy(p->name, last, sizeof(p->name));
     
   // Commit to the user image.
+#ifdef LAB_MMAP
+  mmapclose(p);
+#endif
   oldpagetable = p->pagetable;
   p->pagetable = pagetable;
   p->sz = sz;

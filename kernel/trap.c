@@ -50,8 +50,9 @@ usertrap(void)
   
   // save user program counter.
   p->trapframe->epc = r_sepc();
+  uint64 cause = r_scause();
   
-  if(r_scause() == 8){
+  if(cause == 8){
     // system call
 
     if(killed(p))
@@ -68,13 +69,24 @@ usertrap(void)
     syscall();
   } else if((which_dev = devintr()) != 0){
     // ok
-  } else if((r_scause() == 15 || r_scause() == 13) &&
-            vmfault(p->pagetable, r_stval(), (r_scause() == 13)? 1 : 0) != 0) {
-    // page fault on lazily-allocated page
   } else {
-    printf("usertrap(): unexpected scause 0x%lx pid=%d\n", r_scause(), p->pid);
-    printf("            sepc=0x%lx stval=0x%lx\n", r_sepc(), r_stval());
-    setkilled(p);
+    uint64 va = r_stval();
+    uint64 pa = 0;
+    if(cause == 15 || cause == 13){
+      // A file-backed page fault can sleep while the disk read completes.
+      intr_on();
+#ifdef LAB_MMAP
+      if(va >= p->sz)
+        pa = mmapfault(p, va, cause == 15);
+      else
+#endif
+        pa = vmfault(p->pagetable, va, cause == 13);
+    }
+    if(pa == 0){
+      printf("usertrap(): unexpected scause 0x%lx pid=%d\n", cause, p->pid);
+      printf("            sepc=0x%lx stval=0x%lx\n", p->trapframe->epc, va);
+      setkilled(p);
+    }
   }
 
   if(killed(p))

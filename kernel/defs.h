@@ -73,6 +73,16 @@ void            log_write(struct buf*);
 void            begin_op(void);
 void            end_op(void);
 
+// mmap.c
+#ifdef LAB_MMAP
+uint64          mmapfile(struct proc *, struct file *, uint64, int, int);
+uint64          mmaplimit(struct proc *);
+uint64          mmapfault(struct proc *, uint64, int);
+int             mmapunmap(struct proc *, uint64, uint64);
+void            mmapclose(struct proc *);
+int             mmapfork(struct proc *, struct proc *);
+#endif
+
 // pipe.c
 int             pipealloc(struct file**, struct file**);
 void            pipeclose(struct pipe*, int);
@@ -176,6 +186,7 @@ pagetable_t     uvmcreate(void);
 uint64          uvmalloc(pagetable_t, uint64, uint64, int);
 uint64          uvmdealloc(pagetable_t, uint64, uint64);
 int             uvmcopy(pagetable_t, pagetable_t, uint64);
+int             uvmcopyrange(pagetable_t, pagetable_t, uint64, uint64);
 void            uvmfree(pagetable_t, uint64);
 void            uvmunmap(pagetable_t, uint64, uint64, int);
 void            uvmclear(pagetable_t, uint64);

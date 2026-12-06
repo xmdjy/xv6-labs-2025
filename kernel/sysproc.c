@@ -57,6 +57,10 @@ sys_sbrk(void)
     // memory, vmfault() will allocate it.
     if(addr + n < addr)
       return -1;
+#ifdef LAB_MMAP
+    if(addr + n > mmaplimit(myproc()))
+      return -1;
+#endif
     myproc()->sz += n;
   }
   return addr;

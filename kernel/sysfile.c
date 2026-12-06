@@ -503,3 +503,32 @@ sys_pipe(void)
   }
   return 0;
 }
+
+#ifdef LAB_MMAP
+uint64
+sys_mmap(void)
+{
+  uint64 addr, len, offset;
+  int prot, flags;
+  struct file *f;
+
+  argaddr(0, &addr);
+  argaddr(1, &len);
+  argint(2, &prot);
+  argint(3, &flags);
+  argaddr(5, &offset);
+  if(addr != 0 || offset != 0 || argfd(4, 0, &f) < 0)
+    return -1;
+  return mmapfile(myproc(), f, len, prot, flags);
+}
+
+uint64
+sys_munmap(void)
+{
+  uint64 addr, len;
+
+  argaddr(0, &addr);
+  argaddr(1, &len);
+  return mmapunmap(myproc(), addr, len);
+}
+#endif
