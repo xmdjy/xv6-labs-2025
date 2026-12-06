@@ -26,3 +26,24 @@ child. uptime() could similarly read a kernel-maintained timer count from
 one read-only page shared by all processes. On each timer update the
 kernel would publish the new count in an aligned word that user code
 reads atomically.
+
+Print a page table
+
+In the later vmprint snapshot, the level-2 and level-1 entries carry
+only V and point to page-table pages. Each leaf's virtual address is
+formed from the indices along its path. The actual leaf pages were:
+
+VA                                      Flags     Contents
+0x0000000000, 0x0000001000               0x5b      V R X U A, executable program text and read-only data.
+0x0000002000                            0xd7      V R W U A D, writable program data and BSS.
+0x0000003000                            0x07      V R W, the user-inaccessible stack guard.
+0x0000004000                            0xd7      V R W U A D, the active user stack.
+0x3fffffd000                            0x53      V R U A, the read-only PID page, now present and read by ugetpid.
+0x3fffffe000                            0xc7      V R W A D, the supervisor-only trapframe.
+0x3ffffff000                            0x4b      V R X A, the supervisor-only trampoline.
+
+The first exercise reads individual virtual page slots and shows zeros
+for gaps. vmprint visits the same mappings through their page-table
+hierarchy and omits invalid entries. The snapshots differ because the
+PID page was added and the data page had been accessed and written by
+the time of the later snapshot.
