@@ -57,21 +57,6 @@ main(int argc, char *argv[])
   exit(0);
 }
 
-static void
-printhex(uint64 value)
-{
-  const char digits[] = "0123456789ABCDEF";
-  char output[17];
-  int i = sizeof(output);
-
-  output[--i] = '\0';
-  do {
-    output[--i] = digits[value & 15];
-    value >>= 4;
-  } while(value);
-  printf("%s\n", output + i);
-}
-
 static int
 memdump(const char *fmt, const void *data, int len, int pointers)
 {
@@ -115,7 +100,8 @@ memdump(const char *fmt, const void *data, int len, int pointers)
     } else if(*fmt == 'p'){
       uint64 value;
       memmove(&value, next, sizeof(value));
-      printhex(value);
+      // Upstream 2025 grade-lab-util matches the low 32 bits (%x) for `p`.
+      printf("%x\n", (uint32)value);
     } else {
       const char *value;
       if(!pointers){

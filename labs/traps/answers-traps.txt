@@ -1,0 +1,27 @@
+1. Which registers contain arguments to functions? For example, which register holds 13 in main's call to printf?
+   In the RISC-V calling convention, function arguments are passed in registers `a0` through `a7`.
+   In `main`'s call `printf("%d %d\n", f(8)+1, 13)`, register `a0` holds the format string pointer, `a1` holds `12` (`f(8)+1`), and register `a2` holds `13` (`2c: li a2,13`).
+
+2. Where is the call to function f in the assembly code for main? Where is the call to g?
+   There is no call to `f` or `g` in `main`. With optimization enabled (`-O`), the compiler inlined `g` into `f` and `f` into `main`, constant-folding `f(8)+1` directly to `12` (`2e: li a1,12`).
+
+3. At what address is the function printf located?
+   In `user/call.asm`, `printf` is located at address `0x000000000000075e` (`0x75e`).
+
+4. What value is in the register ra just after the jal/jalr to printf in main?
+   `0x3c` (the address of the instruction immediately following the 4-byte `jal 75e <printf>` at `0x38`, which is `3c: li a0,0` for `exit(0)`).
+
+5. Run the following code:
+     unsigned int i = 0x00646c72;
+     printf("H%x Wo%s", 57616, (char *) &i);
+   What is the output?
+     `He110 World`
+     (`57616` in hex is `e110`; in little-endian memory, `0x00646c72` is stored as bytes `0x72 ('r'), 0x6c ('l'), 0x64 ('d'), 0x00 ('\0')`, printing `rld`.)
+   If the RISC-V were instead big-endian, what would you set `i` to in order to yield the same output? Would you need to change `57616` to a different value?
+     `i` would need to be set to `0x726c6400` so its bytes in memory are `'r', 'l', 'd', '\0'`.
+     `57616` does NOT need to be changed because it is passed as an integer value (not interpreted as a byte array in memory).
+
+6. In the following code, what is going to be printed after 'y='? Why does this happen?
+     printf("x=%d y=%d", 3);
+   It prints whatever leftover value happens to be in register `a2` at the time of the call.
+   `printf` expects the second `%d` argument in `a2` (with the format string in `a0` and `3` in `a1`), and because C variadic functions do not check argument counts, `printf` simply reads whatever value is currently stored in `a2`.

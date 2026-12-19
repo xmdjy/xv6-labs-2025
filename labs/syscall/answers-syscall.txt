@@ -1,0 +1,18 @@
+1. Looking at the backtrace output, which function called `syscall`?
+   `usertrap()` (defined in `kernel/trap.c`) called `syscall()`.
+
+2. What is the value of `p->trapframe->a7` and what does that value represent?
+   On the first system call after boot (from `user/initcode.S`), `p->trapframe->a7` is `7` (`SYS_exec`, defined in `kernel/syscall.h`).
+   It represents the system call number that user space placed in register `a7` before executing `ecall` to tell the kernel which system call to dispatch.
+
+3. What was the previous mode that the CPU was in?
+   User mode (U-mode). In `$sstatus`, bit 8 (`SPP`, Supervisor Previous Privilege) is `0`, which indicates the trap originated from user mode rather than supervisor mode.
+
+4. Write down the assembly instruction the kernel is panicking at. Which register corresponds to the variable `num`?
+   When `num = *(int *) 0;` is executed in `syscall()`, the kernel faults on a load from address `0`, i.e., `lw a3, 0(zero)` (loading a 32-bit word from register `zero` into `a3`, where `a3` holds `num`).
+
+5. Why does the kernel crash?
+   Address `0x0` is not mapped in the kernel virtual address space (the kernel's direct-mapped RAM starts at `KERNBASE = 0x80000000`, and I/O devices are mapped above `0x0c000000`). Dereferencing `0x0` triggers a Load Page Fault, confirmed by `scause = 0xd` (13).
+
+6. What is the name of the process that was running when the kernel panicked? What is its process id (`pid`)?
+   The process name is `initcode` (`p->name`) and its process id is `1` (`p->pid = 1`).
